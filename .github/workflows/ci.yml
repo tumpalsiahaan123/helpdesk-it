@@ -92,4 +92,4 @@ jobs:
         run: docker compose logs --tail 100
       - name: Stop stack
         if: always()
-        run: docker compose down -v
+        run: POSTGRES_PASSWORD=ci JWT_SECRET=ci docker compose down -v
