@@ -1,0 +1,151 @@
+// HelpDesk IT data model
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TECHNICIAN
+  EMPLOYEE
+}
+
+enum AssetCategory {
+  LAPTOP
+  DESKTOP
+  SERVER
+  PRINTER
+  NETWORK
+  OTHER
+}
+
+enum AssetStatus {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  RETIRED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TicketEventType {
+  CREATED
+  UPDATED
+  STATUS_CHANGED
+  ASSIGNED
+  COMMENTED
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role     @default(EMPLOYEE)
+  department   String?
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  assets          Asset[]       @relation("AssetHolder")
+  ticketsCreated  Ticket[]      @relation("TicketCreator")
+  ticketsAssigned Ticket[]      @relation("TicketAssignee")
+  comments        Comment[]
+  events          TicketEvent[]
+
+  @@map("users")
+}
+
+model Asset {
+  id           Int           @id @default(autoincrement())
+  assetTag     String        @unique @map("asset_tag")
+  name         String
+  category     AssetCategory
+  status       AssetStatus   @default(AVAILABLE)
+  serialNumber String?       @map("serial_number")
+  location     String?
+  purchaseDate DateTime?     @map("purchase_date") @db.Date
+  notes        String?
+  assignedToId Int?          @map("assigned_to_id")
+  assignedTo   User?         @relation("AssetHolder", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  tickets Ticket[]
+
+  @@index([status])
+  @@index([category])
+  @@map("assets")
+}
+
+model Ticket {
+  id           Int            @id @default(autoincrement())
+  title        String
+  description  String
+  status       TicketStatus   @default(OPEN)
+  priority     TicketPriority @default(MEDIUM)
+  createdById  Int            @map("created_by_id")
+  createdBy    User           @relation("TicketCreator", fields: [createdById], references: [id])
+  assignedToId Int?           @map("assigned_to_id")
+  assignedTo   User?          @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  assetId      Int?           @map("asset_id")
+  asset        Asset?         @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  resolvedAt   DateTime?      @map("resolved_at")
+  closedAt     DateTime?      @map("closed_at")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  comments Comment[]
+  events   TicketEvent[]
+
+  @@index([status])
+  @@index([priority])
+  @@index([createdById])
+  @@index([assignedToId])
+  @@map("tickets")
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int      @map("ticket_id")
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  Int      @map("author_id")
+  author    User     @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([ticketId])
+  @@map("comments")
+}
+
+// Audit trail: every important change on a ticket is recorded here
+model TicketEvent {
+  id        Int             @id @default(autoincrement())
+  ticketId  Int             @map("ticket_id")
+  ticket    Ticket          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actorId   Int             @map("actor_id")
+  actor     User            @relation(fields: [actorId], references: [id])
+  type      TicketEventType
+  fromValue String?         @map("from_value")
+  toValue   String?         @map("to_value")
+  createdAt DateTime        @default(now()) @map("created_at")
+
+  @@index([ticketId])
+  @@map("ticket_events")
+}
