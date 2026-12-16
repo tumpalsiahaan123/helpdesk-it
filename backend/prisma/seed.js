@@ -5,12 +5,8 @@ const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
 
-const daysAgo = (d, h = 9) => {
-  const date = new Date();
-  date.setDate(date.getDate() - d);
-  date.setHours(h, 0, 0, 0);
-  return date;
-};
+// d days and 2 hours before now (never in the future, whatever the server timezone)
+const daysAgo = (d) => new Date(Date.now() - d * 86400000 - 2 * 3600000);
 const hoursAfter = (date, h) => new Date(date.getTime() + h * 3600 * 1000);
 
 async function main() {
@@ -74,9 +70,13 @@ async function main() {
       }
     }
 
+    // updatedAt = time of the last activity, so "Updated x ago" looks realistic
+    const times = [...events.map((e) => e.createdAt), ...comments.map((c) => hoursAfter(createdAt, c.afterHours))];
+    const updatedAt = new Date(Math.max(...times.map((t) => t.getTime())));
+
     return prisma.ticket.create({
       data: {
-        title, description, priority, status, assignedToId, resolvedAt, closedAt, createdAt,
+        title, description, priority, status, assignedToId, resolvedAt, closedAt, createdAt, updatedAt,
         createdById: reporter.id,
         assetId: asset?.id ?? null,
         events: { create: events },

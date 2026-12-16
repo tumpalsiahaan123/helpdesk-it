@@ -3,9 +3,23 @@
 A fullstack web application for an internal **IT support helpdesk**: employees report IT problems,
 technicians handle tickets through a clear workflow, and admins manage the company's IT assets.
 
-> Status: **Phase 1 — Backend API** (frontend, Nginx and CI come in the next phases).
+> Status: **Phase 2 — Backend API + React frontend** (CI and production hardening come next).
 
-## Features (backend)
+## Features
+
+### Frontend
+
+- **React 19 + Vite** single-page app styled with **Tailwind CSS**
+- **Role-aware UI**: menus, buttons and pages change per role (admin / technician / employee)
+- **Dashboard** with charts (Recharts): tickets per day, tickets by status, technician workload
+- **Tickets**: search (debounced), filters kept in the URL, sorting, pagination, create in a modal
+- **Ticket detail**: workflow buttons, assign to technician, comments, activity timeline
+- **Assets** CRUD (admin) and "My devices" (employee); **Users** management (admin)
+- **TanStack Query** for server state (caching, loading/error states, cache invalidation)
+- Route protection, automatic logout on expired token, lazy-loaded pages (code splitting)
+- Served by **Nginx**, which also proxies `/api` to the backend (one origin, no CORS issues)
+
+### Backend
 
 - **JWT authentication** with 3 roles: `ADMIN`, `TECHNICIAN`, `EMPLOYEE`
 - **Role-based access**: employees only see their own tickets and assets (404 for others, so IDs cannot be probed)
@@ -24,6 +38,8 @@ technicians handle tickets through a clear workflow, and admins manage the compa
 
 | Layer    | Technology                                  |
 |----------|---------------------------------------------|
+| Frontend | React 19, Vite, Tailwind CSS 4, TanStack Query, React Router, Recharts |
+| Web server | Nginx (static files + reverse proxy `/api`) |
 | API      | Node.js 22, Express 5                       |
 | Database | PostgreSQL 16, Prisma ORM (migrations, seed)|
 | Auth     | JSON Web Token, bcrypt                      |
@@ -39,7 +55,11 @@ technicians handle tickets through a clear workflow, and admins manage the compa
     docker compose exec api npm test         # run tests
     ./scripts/smoke-test.sh                  # end-to-end check
 
-API: `http://127.0.0.1:3001/api`
+Web app: `http://<server-ip>:8088` · API (local only): `http://127.0.0.1:3001/api`
+
+### Frontend development (hot reload)
+
+    cd frontend && npm install && npm run dev   # http://localhost:5173, /api proxied to :3001
 
 ### Demo accounts
 
@@ -93,7 +113,16 @@ All endpoints except login/register/health need `Authorization: Bearer <token>`.
 ## Project structure
 
     helpdesk-it/
-    ├── docker-compose.yml
+    ├── docker-compose.yml        # db + api + web
+    ├── frontend/
+    │   ├── Dockerfile            # build with Node, serve with Nginx
+    │   ├── nginx.conf            # SPA routing + /api reverse proxy
+    │   └── src/
+    │       ├── api/client.js     # fetch wrapper with JWT
+    │       ├── context/          # AuthContext (login state)
+    │       ├── components/       # Layout, badges, modal, pagination...
+    │       ├── lib/              # formatters, workflow rules, useDebounce
+    │       └── pages/            # Dashboard, Tickets, TicketDetail, Assets, Users, Login
     ├── database/init/            # creates the test database on first start
     ├── scripts/smoke-test.sh     # end-to-end check with curl
     └── backend/
