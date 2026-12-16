@@ -1,9 +1,11 @@
 # HelpDesk IT
 
+[![CI](https://github.com/tumpalsiahaan123/helpdesk-it/actions/workflows/ci.yml/badge.svg)](https://github.com/tumpalsiahaan123/helpdesk-it/actions/workflows/ci.yml)
+
 A fullstack web application for an internal **IT support helpdesk**: employees report IT problems,
 technicians handle tickets through a clear workflow, and admins manage the company's IT assets.
 
-> Status: **Phase 2 — Backend API + React frontend** (CI and production hardening come next).
+> Status: **Phase 3 — Fullstack app with production Docker images and CI**.
 
 ## Features
 
@@ -44,7 +46,8 @@ technicians handle tickets through a clear workflow, and admins manage the compa
 | Database | PostgreSQL 16, Prisma ORM (migrations, seed)|
 | Auth     | JSON Web Token, bcrypt                      |
 | Testing  | Jest, Supertest                             |
-| Runtime  | Docker Compose                              |
+| Runtime  | Docker Compose (multi-stage images, non-root, healthchecks) |
+| CI       | GitHub Actions, Dependabot                  |
 
 ## Quick start
 
@@ -52,7 +55,7 @@ technicians handle tickets through a clear workflow, and admins manage the compa
     # put random values in .env (openssl rand -hex 24)
     docker compose up -d --build
     docker compose exec api npm run seed     # demo data
-    docker compose exec api npm test         # run tests
+    docker compose --profile test run --rm api-test   # run backend tests
     ./scripts/smoke-test.sh                  # end-to-end check
 
 Web app: `http://<server-ip>:8088` · API (local only): `http://127.0.0.1:3001/api`
@@ -110,10 +113,31 @@ All endpoints except login/register/health need `Authorization: Bearer <token>`.
     { "error": { "code": "VALIDATION_ERROR", "message": "Invalid input",
                  "details": [{ "field": "password", "message": "Password must contain a number" }] } }
 
+## CI/CD
+
+Every push and pull request to `main` runs [GitHub Actions](.github/workflows/ci.yml):
+
+1. **Backend tests**: Jest + Supertest against a real PostgreSQL service container
+2. **Frontend build**: `vite build` must succeed
+3. **Docker**: builds the production images, starts the whole stack, seeds it and runs
+   `scripts/smoke-test.sh` plus checks through Nginx (runs only if 1 and 2 pass)
+
+Dependabot opens weekly pull requests for npm and GitHub Actions updates.
+
+## Production notes
+
+- **Multi-stage backend image**: the `production` target has no dev dependencies (no Jest, no nodemon)
+  and runs as the unprivileged `node` user. The `dev` target is only used for tests.
+- **Migrations run on start** (`prisma migrate deploy`), so a new version upgrades the schema automatically.
+- **Healthchecks** on db, api and web; `depends_on: service_healthy` starts them in the right order.
+- Only Nginx is published to the network. The API listens on `127.0.0.1` only, and the database is not published at all.
+- Secrets live in `.env` (git-ignored); `.env.example` documents them.
+
 ## Project structure
 
     helpdesk-it/
-    ├── docker-compose.yml        # db + api + web
+    ├── .github/workflows/ci.yml  # CI pipeline
+    ├── docker-compose.yml        # db + api + web (+ api-test profile)
     ├── frontend/
     │   ├── Dockerfile            # build with Node, serve with Nginx
     │   ├── nginx.conf            # SPA routing + /api reverse proxy
